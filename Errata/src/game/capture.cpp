@@ -63,6 +63,16 @@ bool cap_attempt(CaptureState& st, const EncounterResult& enc,
     out.outcome = (uint8_t)CAP_NO_ENCOUNTER;
     return false;
   }
+  // A CREATURE THAT IS ALREADY IN THE BOX IS NOT STILL IN THE GRASS. Without
+  // this latch a successful catch left the encounter exactly as it found it,
+  // and every further throw rolled again and minted another copy through
+  // box_new_bug() until the Box was full. Nothing is rolled, nothing is spent:
+  // there is no encounter left.
+  if (st.caught) {
+    out.outcome = (uint8_t)CAP_NO_ENCOUNTER;
+    out.attempts_left = 0u;
+    return false;
+  }
   // A creature that has already gone does not roll again, however many times
   // the button is pressed.
   if (st.fled || st.attempts >= (uint8_t)CAPTURE_MAX_ATTEMPTS) {
@@ -114,6 +124,11 @@ bool cap_attempt(CaptureState& st, const EncounterResult& enc,
     out.outcome = (uint8_t)CAP_BOX_FULL;
     return false;
   }
+
+  // FILED, so the latch closes here and not after validation: a CAP_INTERNAL
+  // Bug is in the Box too (it is "reported and NOT undone", below), and a
+  // second throw at it would file a second one.
+  st.caught = 1u;
 
   const BugInstance* p = box_peek(slot);
   const uint8_t vr = (p != nullptr) ? (uint8_t)validate_bug(*p)

@@ -404,20 +404,45 @@ void breed_link_on_msg(Session& s, const ProtoMsg& m)
     case PT_BREED_CONFIRM: on_confirm(s, m); break;
     case PT_BREED_DONE:    on_done(s, m);    break;
     default:
+      // R3, AND THE HANDSHAKE'S RE-ANSWER RUNS FIRST - exactly as the trade's
+      // and the battle's default branches do. session.cpp lists SS_BREED among
+      // the states allowed to re-answer, and nothing here ever asked it: a
+      // single lost SESSION_ACCEPT left the initiator in SS_SESSION re-sending
+      // its REQUEST at a responder that only counted it, and every breeding on
+      // that link died at the end of the ladder.
+      if (session_reanswer_earlier_phase(s, m)) return;
       if (s.end.rx_wrong_state < 0xFFFFu) s.end.rx_wrong_state++;
       session_note(s, LEK_WRONG_STATE, m.type, 0u, 0u, m.seq);
       break;
   }
 }
 
+// WHAT THIS ENDPOINT OWES, DECIDED BY WHAT THE PEER HAS ACKNOWLEDGED - the
+// rule networking/trade_link.cpp measured (protocol.md section 25) and this
+// file did not copy. It used to send ONE frame, whatever the local phase said
+// was newest, and a peer that had lost an earlier one was stranded:
+//
+//   * our OFFER lost once: we hold theirs, so we re-sent READY for ever, and
+//     they answered every READY with their OFFER - ours never went again;
+//   * our READY lost, our player quick: we re-sent CONFIRM for ever to a peer
+//     with peer_ready == 0, which can never reach its own question.
+//
+// Measured over the loopback at 10 % drop: 124 of 200 breedings completed
+// before, and tests/test_breed_link.cpp's census prints the figure after.
+//
+//   * the OFFER is owed until the peer has sent a READY, because a READY is
+//     only ever sent by a device that has our record;
+//   * the READY is owed until the peer has CONFIRMED (or filed: a DONE implies
+//     its CONFIRM), because a CONFIRM needs our verdict;
+//   * and then exactly one of CONFIRM or DONE, whichever we have reached.
 void breed_link_resend(Session& s)
 {
   if (s.bl == nullptr) return;
   const BreedLink& bl = *s.bl;
-  if (bl.filed != 0u)                          { send_done(s, true);    return; }
-  if (bl.local_accept != 0u)                   { send_confirm(s, true); return; }
-  if (bl.have_in != 0u)                        { send_ready(s, true);   return; }
-  send_offer(s, true);
+  if (bl.peer_ready == 0u)                       send_offer(s, true);
+  if (bl.have_in != 0u && bl.peer_accept == 0u)  send_ready(s, true);
+  if (bl.filed != 0u)                            send_done(s, true);
+  else if (bl.local_accept != 0u)                send_confirm(s, true);
 }
 
 bool breed_link_wants_consent(const Session& s)

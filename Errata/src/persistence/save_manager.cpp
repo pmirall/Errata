@@ -853,11 +853,21 @@ static LoadResult load_all_inner(GameState& gs) {
       GameState tmp;
       if (migrate_run(SAVE_SCHEMA_VERSION_V1, tmp) != MIGRATE_OK) return LOAD_CORRUPT;
       gs = tmp;
-      commit_all(gs);
-      kv_erase(KV_MAIN, KEY_V1_SAVE);
-      kv_erase(KV_MAIN, KEY_V1_CFG);
-      kv_erase(KV_MAIN, KEY_V1_EGG);
-      kv_erase(KV_MAIN, KEY_V1_ANCESTORS);
+      // THE V1 KEYS GO ONLY ONCE THEIR REPLACEMENT HAS LANDED. They used to be
+      // erased whatever commit_all() returned, and this is the one instant a
+      // put is likeliest to be refused: "nvs" is 0x5000 B shared with Wi-Fi
+      // and PHY, and it is holding the v1 data AND the new v2 blobs at once.
+      // A refused put then left the pet half-written and its only complete
+      // copy deleted. On a failure the pet still runs from RAM, the v1 keys
+      // stay (a few hundred bytes, never read again once a Box loads), and
+      // nothing is destroyed that cannot be read back.
+      // Pinned by test_persistence.cpp a_v1_migration_whose_commit_fails_...
+      if (commit_all(gs)) {
+        kv_erase(KV_MAIN, KEY_V1_SAVE);
+        kv_erase(KV_MAIN, KEY_V1_CFG);
+        kv_erase(KV_MAIN, KEY_V1_EGG);
+        kv_erase(KV_MAIN, KEY_V1_ANCESTORS);
+      }
       s_migrated = true;
       return LOAD_MIGRATED;
     }

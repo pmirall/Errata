@@ -166,6 +166,22 @@ void audio_begin(void);
 // so an effect that has already started always finishes.
 bool audio_play(uint8_t sfx);
 
+// THE TUNE SLOT (game/voice.h). A Bug's voice is composed at run time, so it
+// cannot be a row in the step table; this copies up to AUDIO_TUNE_MAX notes
+// into the engine's ONE tune slot and queues it like an effect - the same
+// queue, the same mute rule, the same "tone_off at the end", the same volume.
+// `hz` entries must be non-zero (a voice has no rests) and `ms` entries > 0.
+//
+// Returns false and queues NOTHING when muted, when n is 0 or past
+// AUDIO_TUNE_MAX, when any note is malformed, when the queue is full, and when
+// the slot is already taken - a tune queued or still sounding. One voice at a
+// time, and the one that has started finishes: the same "newest is dropped"
+// rule audio_play() keeps, applied to the one thing that has a payload.
+bool audio_play_notes(const uint16_t* hz, const uint16_t* ms, uint8_t n);
+
+// The tune slot is taken: a tune is queued or sounding. For tests and DIAG.
+bool audio_tune_busy(void);
+
 // Advance the engine. Non-blocking: at most one step per call, so a caller that
 // stalls stretches an effect rather than skipping notes nobody would hear.
 // Call it once per loop; it is cheap and it is a no-op while idle.

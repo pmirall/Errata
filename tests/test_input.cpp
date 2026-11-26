@@ -280,3 +280,76 @@ TEST(input_raw_and_hold_ms_track_the_debounced_level) {
   CHECK(!input_raw(INPUT_BTN_R));
   CHECK_EQ(input_hold_ms(INPUT_BTN_R), 0);
 }
+
+// =============================================================================
+//  THE STALLED LOOP. On the device a 5 ms timer queues every level CHANGE and
+//  input_poll() replays each one into in_apply() + in_tick() AT ITS OWN
+//  INSTANT - and nothing in between, because a run of equal samples is not
+//  queued. So the FSM sees a press at t0 and the release at t1 with no sample
+//  inside the press. The ring itself is #if ARDUINO and no host binary has it;
+//  in_apply() and in_tick() are shared, and polling ONLY at the edge instants
+//  drives them with exactly the sequence the replay feeds them.
+//
+//  It used to lose the press: at the release edge in_apply() overwrote the raw
+//  level and restarted the window before asking whether the OLD level had been
+//  stable long enough, so a press that was stable for 120 ms was never
+//  committed and no TAP was emitted. input.cpp's banner promised "a 300 ms
+//  stall costs the player nothing".
+// =============================================================================
+static void poll_at(uint32_t t) {
+  // host_advance_ms() moves the fake clock; nothing is polled on the way.
+  const Gesture g = input_poll();
+  (void)t;
+  if (g != GST_NONE && s_n < GOT_MAX) s_got[s_n++] = g;
+}
+static void drain(void) { for (int i = 0; i < 8; ++i) poll_at(0); }
+
+TEST(input_a_tap_made_entirely_inside_a_stall_is_still_a_tap) {
+  fresh();
+  host_advance_ms(1000);
+  press(INPUT_BTN_L);   poll_at(0);              // the press edge, replayed
+  host_advance_ms(120);
+  release(INPUT_BTN_L); poll_at(0);              // the release edge, replayed
+  host_advance_ms(180);
+  drain();                                       // the live sample after the stall
+  CHECK_EQ(s_n, 1);
+  CHECK_EQ(s_got[0], GST_TAP_L);
+}
+
+TEST(input_a_hold_made_entirely_inside_a_stall_is_still_a_hold) {
+  fresh();
+  host_advance_ms(1000);
+  press(INPUT_BTN_R);   poll_at(0);
+  host_advance_ms((uint32_t)HOLD_MS + 300u);
+  release(INPUT_BTN_R); poll_at(0);
+  host_advance_ms(200);
+  drain();
+  CHECK_EQ(s_n, 1);
+  CHECK_EQ(s_got[0], GST_HOLD_R);                // and NOT a tap
+}
+
+TEST(input_a_chord_made_entirely_inside_a_stall_is_still_both) {
+  fresh();
+  host_advance_ms(1000);
+  press(INPUT_BTN_L);   poll_at(0);
+  host_advance_ms(10);
+  press(INPUT_BTN_R);   poll_at(0);
+  host_advance_ms(200);
+  release(INPUT_BTN_L); release(INPUT_BTN_R); poll_at(0);
+  host_advance_ms(200);
+  drain();
+  CHECK_EQ(s_n, 1);
+  CHECK_EQ(s_got[0], GST_BOTH);                  // no phantom tap either side
+}
+
+TEST(input_a_glitch_inside_a_stall_is_still_ignored) {
+  fresh();
+  host_advance_ms(1000);
+  press(INPUT_BTN_L);   poll_at(0);
+  host_advance_ms((uint32_t)DEBOUNCE_MS - 5u);   // shorter than the window
+  release(INPUT_BTN_L); poll_at(0);
+  host_advance_ms(200);
+  drain();
+  CHECK_EQ(s_n, 0);
+}
+

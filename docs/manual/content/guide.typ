@@ -205,13 +205,13 @@
 
 #v(1mm)
 #bi[
-  En la pantalla de inicio no hay nada a lo que volver, así que allí *B* hace
-  una caricia, *A + B* apaga y enciende el sonido, y *A + B* largo abre los
-  ajustes.
+  En la pantalla de inicio no hay nada a lo que volver, así que allí *B*
+  acaricia a tu Bug, que te contesta cantando; *A + B* apaga y enciende el
+  sonido, y *A + B* largo abre los ajustes.
 ][
   On the home screen there is nothing to go back to, so there *B* strokes the
-  Bug, *A + B* switches the sound off and on again, and a long *A + B* opens
-  the settings.
+  Bug and it sings back; *A~+~B* switches the sound off and on again, and a
+  long *A~+~B* opens the settings.
 ]
 
 // --- 6. The home screen ------------------------------------------------------
@@ -401,6 +401,34 @@
   species different from each other.
 
   *Type* decides the battle triangle.
+]
+
+// EVERY BUG HAS A VOICE (game/voice.h). It lives on this page and not on the
+// home screen's because the genome is what composes it, and this is where the
+// reader has just been told what a genome is. The page was half white before,
+// so the booklet is still 40 pages. Each sentence names something voice.cpp
+// decides: body size -> register, metabolism -> tempo, lineage -> the opening
+// two notes, mood -> the ending; the two triggers are ui.cpp's sing() calls
+// (ACT_PET and ui_box_activate). If any of those moves, so does a sentence.
+#v(1.5mm)
+#bi[
+  *Cada Bug tiene su voz.* Al acariciarlo en la pantalla de inicio, o al
+  elegirlo con #scr[Sacar a pasear] en la Caja, canta una melodía corta que
+  sale de su genoma. Uno grande canta más grave, y uno criado suele empezar
+  como uno de sus padres.
+
+  Contento, la canción acaba en la nota de casa; triste o enfermo, cae;
+  corrupto, desafina y cruje. Dormido no canta, y con el sonido en #scr[OFF]
+  tampoco.
+][
+  *Every Bug has a voice.* When you stroke it on the home screen, or pick it
+  with #scr[Sacar a pasear] in the Box, it sings a short tune made from its
+  genome. A big one sings lower, and a bred one usually opens like one of its
+  parents.
+
+  Happy, the song ends on the home note; sad or sick, it falls; corrupted, it
+  goes off key and crackles. Asleep it does not sing, and with the sound
+  #scr[OFF] neither does it.
 ]
 
 // --- 8. Play ------------------------------------------------------------------
@@ -684,6 +712,9 @@
 
   Una *Jaula Hash* sube esa probabilidad. Úsala antes de tirar, no después de
   fallar.
+
+  Si lo capturas, va a la Caja y el encuentro se acaba ahí: al salir vuelves a
+  #scr[RED].
 ][
   Facing a wild Bug you can catch it or let it go. Letting it go is a
   legitimate choice, not a loss.
@@ -695,6 +726,9 @@
 
   A *Jaula Hash* raises those odds. Use it before you throw, not after you
   miss.
+
+  If you catch it, it goes into the Box and the encounter ends there: leaving
+  takes you back to #scr[RED].
 ]
 
 #pagebreak()
@@ -975,8 +1009,9 @@
   Al elegir a alguien salen tres opciones: #scr[COMBATE], #scr[INTERCAMBIO] y
   #scr[CRIAR].
 
-  *Intercambiar* manda un Bug y recibe otro. Si el enlace se corta a medias,
-  el aparato lo repara solo: no se pierde ni se duplica ninguno.
+  *Intercambiar* manda un Bug y recibe otro. Antes los dos veis el cambio:
+  *B* acepta, *A* cancela. Si el enlace se corta a medias, el aparato lo repara
+  solo: no se pierde ni se duplica ninguno.
 ][
   #scr[ENLACE] looks for other Erratas nearby and shows you who is there.
   Both of you must accept: nobody can connect to you without you seeing it.
@@ -984,30 +1019,29 @@
   Choosing someone offers three options: #scr[COMBATE], #scr[INTERCAMBIO] and
   #scr[CRIAR].
 
-  *Trading* sends one Bug and receives another. If the link drops halfway
-  through, the device repairs it on its own: none is lost and none is
-  duplicated.
+  *Trading* sends one Bug and receives another. First you both see the swap:
+  *B* accepts, *A* cancels. If the link drops halfway, the device repairs it on
+  its own: none is lost and none is duplicated.
 ]
 
-#v(1.5mm)
 #bi[
   *Criar* no es un intercambio: no se va nadie. Cada aparato se queda con su
   Bug y gana un *huevo* propio.
 
-  Cría el que llevas seleccionado, y no otro de la Caja. Los dos jugadores
-  tenéis que aceptar la pareja en vuestro aparato: una negativa la cancela para
-  los dos. No todas las parejas valen.
+  Cría el que llevas seleccionado, y no otro de la Caja. Los dos aceptáis la
+  pareja con *B*, y una negativa la cancela para los dos. No todas las parejas
+  valen.
 
   Un Bug de la primera fase aún no puede, y el aparato lo dice antes de llamar
-  al otro: #scr[Ese bug es muy pequeño aún]. Con la Caja llena el huevo no te
-  cabe, aunque el del otro jugador sí llegue.
+  al otro: #scr[Ese bug es muy pequeño aún]. Con la Caja llena tu huevo no
+  cabe, aunque el del otro sí llegue.
 ][
   *Breeding* is not a trade: nobody leaves. Each device keeps its own Bug and
   gains an *egg* of its own.
 
-  It breeds the one you are carrying, not another from the Box. Both players
-  accept the pair on their own device: one refusal cancels it for both. Not
-  every pair works.
+  It breeds the one you are carrying, not another from the Box. You both
+  accept the pair with *B*, and one refusal cancels it for both. Not every
+  pair works.
 
   A Bug still in its first stage cannot yet, and the device says so before it
   calls the other: #scr[Ese bug es muy pequeño aún]. With a full Box there is no

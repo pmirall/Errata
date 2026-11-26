@@ -112,7 +112,8 @@ enum CaptureOutcome : uint8_t {
 struct CaptureState {
   uint8_t attempts;   // failed attempts so far, 0..CAPTURE_MAX_ATTEMPTS
   uint8_t fled;       // 1 once the creature has gone
-  uint8_t reserved[2];
+  uint8_t caught;     // 1 once it is in the Box: there is nobody left to catch
+  uint8_t reserved[1];
 };
 
 struct CaptureReport {

@@ -852,6 +852,36 @@ static void seed_v1(bool with_config) {
   }
 }
 
+// THE MIGRATION NEVER DELETES THE ONLY COMPLETE COPY. load_all_inner()'s v1
+// branch used to call commit_all() and then erase the four v1 keys whatever it
+// returned. "nvs" is 0x5000 B shared with Wi-Fi and PHY, and at that instant it
+// holds the v1 data AND the new v2 blobs - the one moment a put is likeliest
+// to be refused. A refused put left the pet half-written in v2 and the v1 copy
+// erased: the next boot found no Box and no v1 and started a new starter.
+//
+// ONE-SHOT and not a dead store, on purpose: kv_mem_fail_after_n_puts() also
+// refuses erases, so it would have kept the v1 keys alive with the defect in
+// place and this case would pass either way.
+TEST(a_v1_migration_whose_commit_fails_keeps_the_v1_save) {
+  begin();
+  seed_v1(true);
+  kv_mem_fail_next_put();                     // the first v2 write is refused
+  GameState gs;
+  CHECK_EQ(save_load_all(gs), LOAD_MIGRATED); // the pet is in RAM all the same
+  CHECK(!bug_is_empty(gs.bugs[0]));
+  CHECK(kv_mem_exists(KV_MAIN, KEY_V1_SAVE)); // and its only full copy survives
+  CHECK(kv_mem_exists(KV_MAIN, KEY_V1_CFG));
+
+  // POSITIVE CONTROL: the same boot on a healthy store does erase them, so the
+  // survival above is the failed commit and not the erase being dead code.
+  begin();
+  seed_v1(true);
+  GameState ok;
+  CHECK_EQ(save_load_all(ok), LOAD_MIGRATED);
+  CHECK(!kv_mem_exists(KV_MAIN, KEY_V1_SAVE));
+  CHECK(!kv_mem_exists(KV_MAIN, KEY_V1_CFG));
+}
+
 TEST(v1_fixtures_migrate_with_the_documented_field_map) {
   begin();
   seed_v1(true);

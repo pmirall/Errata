@@ -737,6 +737,7 @@ static_assert(sizeof(WIKI_URL) - 1 <= 32,
 //     what keeps an effect that has started able to finish.
 // =============================================================================
 #define AUDIO_QUEUE_LEN         4
+#define AUDIO_TUNE_MAX          10          // notes in the one tune slot (game/voice.h)
 // LEDC duty resolution for the square wave. 10 bits is what the core's own
 // ledcWriteTone() reconfigures the timer to, so asking for anything else here
 // would be silently overwritten on the first note.

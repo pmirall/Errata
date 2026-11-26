@@ -431,6 +431,13 @@ $(BIN)/test_inventory:  $(OBJ)/inventory.o $(OBJ)/corruption.o $(OBJ)/xp.o \
 $(BIN)/test_audio:      $(OBJ)/audio.o
 $(BIN)/test_motion:     $(OBJ)/motion_null.o
 
+# THE BUGS' VOICES. game/voice.cpp is pure - the genome accessors and the
+# corruption predicate - and the binary links THE REAL tone engine beside it,
+# because the claim is not "a tune is composed" but "the composed tune reaches
+# the pin": a recorder bound in place of the piezo checks it note for note.
+$(BIN)/test_voice:      $(OBJ)/voice.o $(OBJ)/corruption.o $(OBJ)/genome.o \
+                        $(OBJ)/crc16.o $(OBJ)/rng.o $(OBJ)/audio.o
+
 # P6-C2: THE DAILY ACTIVITY SCORE. activity.cpp is pure and takes its clock as a
 # struct, exactly as cooldowns.cpp does, so the uncalibrated path, a clock rolled
 # backwards and a device power-cycled thirty times are all driven directly with

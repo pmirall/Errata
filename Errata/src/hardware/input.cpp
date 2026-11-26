@@ -224,12 +224,34 @@ static void in_on_release(uint8_t i, uint32_t /* t */)
 //    it out of the pin read is what lets the timer ring replay an old sample at
 //    the instant it was taken.
 // -----------------------------------------------------------------------------
+static void in_tick(uint32_t now);   // section 6; in_apply() ticks once
+
 static void in_apply(uint32_t now, uint8_t levels)
 {
   for (uint8_t i = 0; i < INPUT_BTN_N; i++) {
     const bool pressed = ((levels >> i) & 1u) != 0u;
 
     if (pressed != s_raw[i]) {
+      // THE OLD LEVEL FIRST. If what is about to be overwritten was stable for
+      // a whole debounce window and was never committed, it was a real edge
+      // that no sample happened to land on - which is EVERY edge on the device
+      // path, because the ring replays edges and nothing between them. Commit
+      // it at its own instant, and tick the FSM once with it still in place so
+      // a press held past HOLD_MS is classified as the hold it was.
+      //
+      // Without this a tap made inside a loop() stall was lost: at the release
+      // edge the raw level was overwritten and the window restarted before
+      // the press was ever committed, and the banner's "a 300 ms stall costs
+      // the player nothing" was false for every press shorter than the stall.
+      // With dense sampling (the host path, an idle loop) the old level was
+      // already committed by an earlier sample and this branch is never taken.
+      if (s_raw[i] != s_down[i] &&
+          (uint32_t)(now - s_raw_change_ms[i]) >= (uint32_t)DEBOUNCE_MS) {
+        s_down[i] = s_raw[i];
+        if (s_down[i]) in_on_press(i, s_raw_change_ms[i]);
+        else           in_on_release(i, s_raw_change_ms[i]);
+        in_tick(now);
+      }
       s_raw[i]           = pressed;
       s_raw_change_ms[i] = now;        // restart the stability window
     }

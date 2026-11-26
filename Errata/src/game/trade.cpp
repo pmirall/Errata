@@ -298,3 +298,12 @@ TradeResolution trade_resolve(PendingTrade& t, const TradeCodec& codec,
   if (r == TDR_LOST)         return TRS_LOST;          // and it was not
   return TRS_FAILED;
 }
+
+// See trade.h. The same decision the boot makes, taken while the device is
+// still up - so the live abort and the boot resolver can never disagree about
+// what a given record means.
+TradeResolution trade_abort_live(PendingTrade& t, const TradeCodec& codec,
+                                 const TradeStore& store, uint32_t now_epoch)
+{
+  return trade_resolve(t, codec, store, now_epoch);
+}

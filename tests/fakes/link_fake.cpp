@@ -262,15 +262,20 @@ static bool lf_journal_received(void* ctx, const uint8_t rec[48])
   trade_journal_received(g_journal, rec);
   return true;
 }
-static bool lf_commit(void* ctx)
+static TradeStore lf_store(void)
 {
-  (void)ctx;
   TradeStore st;
   st.write_journal = &lf_store_journal;
   st.write_slot    = &lf_store_slot;
   st.write_box     = &lf_store_box;
   st.checkpoint    = &lf_store_ckpt;
   st.ctx           = nullptr;
+  return st;
+}
+static bool lf_commit(void* ctx)
+{
+  (void)ctx;
+  const TradeStore st = lf_store();
   PendingTrade t = g_journal;
   const TradeReject r = trade_execute(t, trade_wire_codec(), st, 1700000000u);
   g_journal = t;
@@ -279,7 +284,10 @@ static bool lf_commit(void* ctx)
 }
 static void lf_abort(void* ctx)
 {
-  (void)ctx; ++g_aborts; trade_journal_idle(g_journal);
+  // THE SHIPPING HOOK'S BODY (ui/ui.cpp ui_tr_abort), not a bare idle: a
+  // fake that cleared the journal here would be testing the defect.
+  (void)ctx; ++g_aborts;
+  (void)trade_abort_live(g_journal, trade_wire_codec(), lf_store(), 1700000000u);
 }
 
 static const TradeHooks g_trade_hooks = {

@@ -884,6 +884,53 @@ TEST(a_trade_the_local_player_never_accepts_moves_nothing_and_clears_its_journal
   CHECK_EQ(lf_unbinds(), 1);
 }
 
+// THE STRIP AND THE BUTTONS SAY THE SAME THING. The affordance markers sit in
+// columns 0..3 (A, left) and 124..127 (B, right), rows 58..62 - the geometry
+// fakes/gfx_fb.cpp copies from rd_affordance(). CANCELAR is over A and A
+// cancels; OK is over B only while there is something to accept, and B is the
+// only thing that accepts. It used to be OK over A and CANCELAR over B, while
+// B accepted: the button labelled CANCELAR said yes to the trade.
+static bool strip_left_lit(void)  { return fb_get(1, 60) != 0; }
+static bool strip_right_lit(void) { return fb_get(126, 60) != 0; }
+
+TEST(the_button_under_cancelar_cancels_a_trade_and_never_accepts_it) {
+  harness_reset(0x11110000u, 0x22220000u);
+  peer_init_trade(0x7EE0C0DEu);
+  g_peer_accepts_trade = true;                 // the peer would say yes at once
+  see_peer((uint16_t)(DISC_CAP_BATTLE | DISC_CAP_TRADE), -40, 0u);
+  consent_to((uint8_t)LOP_TRADE);
+  CHECK_EQ(link_screen_mode(), (uint8_t)LKM_WAIT);
+  const uint32_t out_id = offered_id();
+  const uint32_t before = box_fingerprint();
+
+  // BEFORE THE REVIEW: only CANCELAR, and a B tap is not a cancel - it is the
+  // button that is one frame away from meaning yes.
+  CHECK(!link_trade_wants_consent());
+  fb_reset(); link_render();
+  CHECK(strip_left_lit());
+  CHECK(!strip_right_lit());
+  link_input(GST_TAP_R);
+  CHECK_EQ(link_screen_mode(), (uint8_t)LKM_WAIT);
+  CHECK_EQ(g_backs, 0);
+
+  peer_consent();
+  for (int i = 0; i < 400 && !link_trade_wants_consent(); ++i) tick(50u);
+  CHECK(link_trade_wants_consent());
+  fb_reset(); link_render();
+  CHECK(strip_left_lit());                     // CANCELAR, still over A
+  CHECK(strip_right_lit());                    // OK, over B
+
+  // A, under CANCELAR: the session ends here and nothing moves on either side.
+  link_input(GST_TAP_L);
+  CHECK_EQ((int)link_screen_end_reason(), (int)SE_LOCAL_CANCEL);
+  CHECK_EQ(g_backs, 1);
+  for (int i = 0; i < 400; ++i) tick(50u);
+  CHECK_EQ(lf_trade_commits(), 0);
+  CHECK_EQ(g_peer_trade_commits, 0);
+  CHECK(box_id_in_use(out_id));
+  CHECK_EQ((long long)box_fingerprint(), (long long)before);
+}
+
 TEST(the_bug_the_player_is_holding_is_never_the_one_put_on_the_wire) {
   harness_reset(0x11110000u, 0x22220000u);
   peer_init_trade(0x7EE0D00Du);

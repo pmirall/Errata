@@ -581,6 +581,10 @@ void encounter_input(Gesture g)
     return;
   }
   if (g == (Gesture)GST_HOLD_L) {
+    // A CAUGHT CREATURE IS NEITHER CATCHABLE NOR FIGHTABLE AGAIN. capture_input()
+    // walks past this card after a catch, so this is the backstop and not the
+    // path: whatever lands the player here, the card has nobody on it.
+    if (s_cap.caught) { ui_back(); return; }
     switch (s_cursor) {
       case ENC_OPT_CATCH: ui_push(SCR_CAPTURE); break;
       // THE FIGHT REPLACES THIS SCREEN rather than stacking over it (ui.h): a
@@ -747,7 +751,11 @@ void capture_input(Gesture g)
 {
   enc_film_cancel();                       // see encounter_input()
   if (g == (Gesture)GST_BOTH) { ui_help(STR_ENC_HELP); return; }
-  if (g == (Gesture)GST_HOLD_R) { ui_back(); return; }
+  if (g == (Gesture)GST_HOLD_R) {
+    ui_back();
+    if (s_cap.caught) ui_back();         // past the empty card: see below
+    return;
+  }
 
   if (g != (Gesture)GST_HOLD_L) return;
   if (s_mode == (uint8_t)CSM_READY) { throw_once(); return; }
@@ -758,7 +766,14 @@ void capture_input(Gesture g)
   // dead end.
   if (s_out == (uint8_t)CAP_BOX_FULL) { ui_push(SCR_BOX); return; }
   if (s_out == (uint8_t)CAP_ESCAPED)  { s_mode = (uint8_t)CSM_READY; return; }
+  // AFTER A CATCH, BACK GOES PAST THE ENCOUNTER, not onto it. The card under
+  // this screen still offered CAPTURAR and LUCHAR for a creature that is now in
+  // the Box - the second throw minted a second copy, and LUCHAR paid XP for
+  // beating your own new Bug. sm_goto() is immediate, so the first back runs
+  // encounter_enter() (s_applied: already paid, it returns) and the second
+  // leaves for wherever the encounter was opened from.
   ui_back();
+  if (s_cap.caught) ui_back();
 }
 
 void capture_render(void)

@@ -771,6 +771,56 @@ TEST(a_bug_that_left_before_its_record_rotted_is_reported_as_lost_not_undone) {
            (int)TRS_NONE);
 }
 
+// A FAILED PUT INSIDE A LIVE COMMIT, AND THE DEVICE STAYS UP. This is not the
+// power cut the sweeps above model: the store refuses one write and works
+// again, trade_execute() returns TDR_STORE after B1, and trade_link.cpp's
+// run_commit() treats that as a refusal and calls the abort hook. The abort
+// used to clear the journal - the outgoing Bug gone, the incoming one never
+// filed, and the record that could have finished the trade overwritten with
+// IDLE. trade_abort_live() is what the hook calls now, and it rolls forward.
+TEST(a_live_commit_that_fails_after_our_bug_left_is_finished_by_the_abort_not_erased) {
+  const TradeFixture f = arm_trade(0x77770C11u);
+  PendingTrade t = g_gs.trade;
+  kv_mem_fail_after_n_puts(1u);          // W3 lands, B1's slot write is refused
+  CHECK_EQ((int)trade_execute(t, trade_wire_codec(), real_store(), TRD_EPOCH0),
+           (int)TDR_STORE);
+  CHECK_EQ((int)t.phase, (int)TRADE_COMMIT);
+  CHECK(!box_id_in_use(f.out_id));       // B1 ran in RAM: ours has left
+  CHECK_EQ((int)box_count(), 2);         // and theirs has not arrived
+  kv_mem_power_restore();                // the store was flaky, not dead
+
+  // THE ABORT HOOK, as the session runs it after the failed commit.
+  CHECK_EQ((int)trade_abort_live(t, trade_wire_codec(), real_store(), TRD_EPOCH0),
+           (int)TRS_COMPLETED);
+  g_gs.trade = t;
+  CHECK_EQ((int)t.phase, (int)TRADE_IDLE);
+  CHECK_EQ((int)box_count(), 3);         // ours went, theirs came
+  const BoxFacts live = box_facts(f.out_id, f.bystander_a, f.bystander_b);
+  CHECK(!live.has_out);
+  CHECK_EQ((int)live.traded, 1);
+
+  // And flash agrees: a reboot finds nothing left to do and the same Box.
+  CHECK_EQ((int)reboot_and_resolve(f, "after the live roll-forward"), (int)TRS_NONE);
+}
+
+// The same failure with the store STILL refusing when the abort runs: the
+// abort cannot finish it, and so it must not touch it. The COMMIT record is
+// left on flash and the next boot rolls it forward.
+TEST(an_abort_that_cannot_finish_a_commit_leaves_the_record_for_the_boot) {
+  const TradeFixture f = arm_trade(0x77770C12u);
+  PendingTrade t = g_gs.trade;
+  kv_mem_fail_after_n_puts(1u);
+  (void)trade_execute(t, trade_wire_codec(), real_store(), TRD_EPOCH0);
+  CHECK(trade_abort_live(t, trade_wire_codec(), real_store(), TRD_EPOCH0)
+        != TRS_COMPLETED);
+  kv_mem_power_restore();
+  CHECK_EQ((int)reboot_and_resolve(f, "after an abort on a dead store"),
+           (int)TRS_COMPLETED);
+  const BoxFacts b = box_facts(f.out_id, f.bystander_a, f.bystander_b);
+  CHECK(!b.has_out);
+  CHECK_EQ((int)b.traded, 1);
+}
+
 TEST(a_trade_journal_that_names_a_bug_this_device_does_not_hold_is_refused) {
   const TradeFixture f = arm_trade(0x77770800u);
   PendingTrade t = g_gs.trade;

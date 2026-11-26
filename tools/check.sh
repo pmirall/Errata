@@ -3985,4 +3985,39 @@ n=$( printf '%s\n' "$body" | { grep -cE 'out\.body[[:space:]]*=[[:space:]]*csp_s
 [ "${n:-0}" -ge 1 ] || fail "ui/screen_battle.cpp's fill_art() does not resolve the creator body ($n) - a drawn Bug would change into somebody else the moment it entered a fight"
 
 
+# --- THE BUGS' VOICES AND THE TRADE ABORT: TWO JOINS IN ui/ui.cpp -------------
+# ui/ui.cpp is compiled by NO host binary, so both of these live where a test
+# cannot reach and a golden cannot show. Everything that decides anything is in
+# a pure module a test drives end to end (game/voice.cpp -> the real tone engine
+# in tests/test_voice.cpp; game/trade.cpp's trade_abort_live() in
+# tests/test_trade.cpp); these are the lines that say the artefact still CALLS
+# them. Same shape as the P10-C2 sound gate: comments stripped, bodies cut out
+# by name, an argument required.
+body=$( awk '/^static void sing\(/{f=1} f{print} f&&/^\}/{exit}' \
+          "$SKETCH/src/ui/ui.cpp" | strip_comments12 )
+[ -n "$body" ] || fail "ui/ui.cpp has no sing() body - it is the only place a Bug's voice reaches the piezo (game/voice.h)"
+n=$( printf '%s\n' "$body" | { grep -cE '\bvoice_compose[[:space:]]*\([^)]' || true; } )
+[ "${n:-0}" -ge 1 ] || fail "ui/ui.cpp's sing() does not compose ($n) - every Bug would be silent and tests/test_voice.cpp would stay green"
+n=$( printf '%s\n' "$body" | { grep -cE '\bvoice_mood_of[[:space:]]*\([^)]' || true; } )
+[ "${n:-0}" -ge 1 ] || fail "ui/ui.cpp's sing() does not ask the mood ($n) - a sick or corrupted Bug would sing the happy song"
+n=$( printf '%s\n' "$body" | { grep -cE '\baudio_play_notes[[:space:]]*\([^)]' || true; } )
+[ "${n:-0}" -ge 1 ] || fail "ui/ui.cpp's sing() never hands the tune to the engine ($n)"
+body=$( awk '/^static bool do_action\(/{f=1} f{print} f&&/^\}/{exit}' \
+          "$SKETCH/src/ui/ui.cpp" | strip_comments12 )
+n=$( printf '%s\n' "$body" | { grep -cE 'ACT_PET.*\bsing[[:space:]]*\(' || true; } )
+[ "${n:-0}" -ge 1 ] || fail "ui/ui.cpp's do_action() no longer sings on a caress ($n) - the stroke is where a player hears the voice"
+body=$( awk '/^void ui_box_activate\(/{f=1} f{print} f&&/^\}/{exit}' \
+          "$SKETCH/src/ui/ui.cpp" | strip_comments12 )
+n=$( printf '%s\n' "$body" | { grep -cE '\bsing[[:space:]]*\([^)]' || true; } )
+[ "${n:-0}" -ge 1 ] || fail "ui/ui.cpp's ui_box_activate() no longer sings ($n) - the Bug you pick from the Box says hello in its own voice"
+
+body=$( awk '/^static void ui_tr_abort\(/{f=1} f{print} f&&/^\}/{exit}' \
+          "$SKETCH/src/ui/ui.cpp" | strip_comments12 )
+[ -n "$body" ] || fail "ui/ui.cpp has no ui_tr_abort() body - it is the trade driver's abort hook"
+n=$( printf '%s\n' "$body" | { grep -cE '\btrade_abort_live[[:space:]]*\([^)]' || true; } )
+[ "${n:-0}" -ge 1 ] || fail "ui/ui.cpp's ui_tr_abort() does not call trade_abort_live() ($n) - a commit that failed after our Bug left would lose it (game/trade.h)"
+n=$( printf '%s\n' "$body" | { grep -cE '\btrade_journal_idle[[:space:]]*\(' || true; } )
+[ "${n:-0}" -eq 0 ] || fail "ui/ui.cpp's ui_tr_abort() clears the trade journal itself ($n) - over a COMMIT record that destroys the only thing that can finish the trade; trade_abort_live() decides"
+
+
 echo "GATE OK"

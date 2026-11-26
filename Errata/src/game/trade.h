@@ -269,6 +269,22 @@ TradeReject trade_execute(PendingTrade& t, const TradeCodec& codec,
 TradeResolution trade_resolve(PendingTrade& t, const TradeCodec& codec,
                               const TradeStore& store, uint32_t now_epoch);
 
+// THE LIVE SESSION GAVE UP. What the trade driver's abort hook does with the
+// journal, and the ONLY thing it may do: it is trade_resolve() run now instead
+// of at the next boot. A record short of TRADE_COMMIT is rolled back (cleared),
+// exactly as before. A COMMIT record is ROLLED FORWARD, because it is the one
+// thing that can still finish a trade whose B1 has already run.
+//
+// THE ABORT USED TO CLEAR THE JOURNAL UNCONDITIONALLY, and trade_link.cpp's
+// run_commit() reaches the abort when trade_execute() returns TDR_STORE - which
+// it does AFTER W3 when a slot or header write fails. The outgoing Bug had
+// already left, the incoming one had not arrived, the peer had our CONFIRM and
+// applied its half, and the record the resolver would have finished was
+// overwritten with IDLE. One transient put lost one Bug. If the store is still
+// failing here the COMMIT record stays, and the next boot finishes it.
+TradeResolution trade_abort_live(PendingTrade& t, const TradeCodec& codec,
+                                 const TradeStore& store, uint32_t now_epoch);
+
 // The last reject the two entry points produced, for the caller's log and for
 // the tests. TDR_OK when the last call succeeded.
 TradeReject trade_last_reject(void);

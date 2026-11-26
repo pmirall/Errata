@@ -259,6 +259,39 @@ TEST(two_failures_and_the_creature_flees_and_a_third_press_buys_nothing) {
   CHECK_EQ(rep.outcome, (uint8_t)CAP_CAUGHT);
 }
 
+// ONE CREATURE, ONE CATCH. A successful catch used to leave the CaptureState
+// exactly as it found it, so every further throw at the same encounter rolled
+// again and minted another copy through box_new_bug() until the Box was full.
+TEST(a_creature_already_in_the_box_cannot_be_caught_a_second_time) {
+  fresh_box();
+  const Genome g = sealed_genome(0xCA7C4u);
+  const EncounterResult e = wild(1, 10);
+  const uint16_t chance = cap_chance_permille(1, 10, 10, 0);
+  CaptureState st; cap_reset(st);
+  CaptureReport rep;
+
+  CHECK(cap_attempt(st, e, 10, 0, (uint32_t)(chance - 1u), g, 1u, 1000u, rep));
+  CHECK_EQ(rep.outcome, (uint8_t)CAP_CAUGHT);
+  CHECK_EQ(st.caught, 1);
+  CHECK_EQ(box_count(), 1);
+
+  // The same certain roll, three more times: nothing rolls, nothing is filed.
+  for (int i = 0; i < 3; ++i) {
+    CHECK(!cap_attempt(st, e, 10, 0, (uint32_t)(chance - 1u), g, 2u + (uint32_t)i,
+                       1000u, rep));
+    CHECK_EQ(rep.outcome, (uint8_t)CAP_NO_ENCOUNTER);
+    CHECK_EQ(rep.slot, (uint8_t)BOX_SLOT_NONE);
+    CHECK_EQ(rep.roll, 0);                    // refused before the roll
+  }
+  CHECK_EQ(box_count(), 1);
+
+  // And the latch belongs to the encounter: a fresh one catches again.
+  cap_reset(st);
+  CHECK_EQ(st.caught, 0);
+  CHECK(cap_attempt(st, e, 10, 0, (uint32_t)(chance - 1u), g, 9u, 1000u, rep));
+  CHECK_EQ(box_count(), 2);
+}
+
 TEST(an_unsealed_genome_is_refused_by_name_before_anything_is_built) {
   // THE MUTATION, AS A CASE. game/validate.h's note says box_new_bug() has
   // never required a sealed genome; measured over the whole roster, the seal is

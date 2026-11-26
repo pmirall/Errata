@@ -164,11 +164,13 @@ struct Wire {
 
 static Wire& wire_arena(void) { static Wire w; return w; }
 
-static void wire_begin(Wire& W, uint8_t sp_a, uint8_t sp_b, uint32_t seed)
+static void wire_begin(Wire& W, uint8_t sp_a, uint8_t sp_b, uint32_t seed,
+                       const LoopbackFault* fault = nullptr)
 {
   memset(&W, 0, sizeof W);
   W.accept[0] = 1u; W.accept[1] = 1u;
   LoopbackFault f; memset(&f, 0, sizeof f);
+  if (fault != nullptr) f = *fault;
   loopback_init(W.lk, seed, f);
   W.now = 100000u;
 
@@ -399,4 +401,121 @@ TEST(two_ends_that_computed_different_children_close_before_filing) {
   CHECK_EQ((int)W.bl[0].filed, 0);
   CHECK_EQ((int)g_model_filed, 0);
   CHECK_EQ((int)box_count(), 1);
+}
+
+// =============================================================================
+//  THE LOSSY ARM. Every case above runs on a clean link, and the breeding's
+//  ladder was never asked what happens when the medium loses one frame - which
+//  on 2.4 GHz is the ordinary case, not the exotic one. The trade measured this
+//  in P7-C4 (protocol.md section 25: 74 of 200 trials lost at 10 % drop before
+//  its resend was rebuilt from obligations) and the breeding copied the trade's
+//  ladder from BEFORE that fix. These are the two frames that stranded it,
+//  pinned one by one, and then the census.
+// =============================================================================
+
+// Endpoint 0 is the initiator (DEV_A < DEV_B), so endpoint 1 is the one that
+// sends SESSION_ACCEPT - and then, already in SS_BREED, its OFFER. Killing
+// that one ACCEPT leaves the initiator in SS_SESSION re-sending its REQUEST at
+// a responder whose default branch only counted it as wrong-state: the
+// handshake's re-answer (session.cpp, which lists SS_BREED) was never called.
+TEST(a_breeding_survives_losing_the_one_session_accept) {
+  const FoundPair p = find_breedable_pair();
+  CHECK(p.ok);
+  if (!p.ok) return;
+  LoopbackFault kill; memset(&kill, 0, sizeof kill);
+  kill.block_type[1] = (uint8_t)PT_SESSION_ACCEPT;
+  kill.block_left[1] = 1u;
+  Wire& W = wire_arena();
+  wire_begin(W, p.a, p.b, 0x4C01u, &kill);
+  wire_run(W);
+  CHECK(!W.hung);
+  CHECK_EQ((int)W.lk.stats.blocked, 1);
+  CHECK_EQ((int)session_end(W.s[0]).reason, (int)SE_DONE);
+  CHECK_EQ((int)session_end(W.s[1]).reason, (int)SE_DONE);
+  CHECK(breed_link_completed(W.s[0]));
+  CHECK_EQ((int)g_model_filed, 1);
+}
+
+// One copy of endpoint 0's OFFER is lost. Endpoint 0 already holds endpoint
+// 1's, so a ladder that re-sends only "the newest thing I did" re-sends READY
+// for ever, and endpoint 1 - which has our READY but not our record - re-sends
+// its OFFER, which we answer with another READY. Our OFFER is never sent again.
+TEST(a_breeding_survives_losing_one_offer) {
+  const FoundPair p = find_breedable_pair();
+  CHECK(p.ok);
+  if (!p.ok) return;
+  LoopbackFault kill; memset(&kill, 0, sizeof kill);
+  kill.block_type[0] = (uint8_t)PT_BREED_OFFER;
+  kill.block_left[0] = 1u;
+  Wire& W = wire_arena();
+  wire_begin(W, p.a, p.b, 0x4C02u, &kill);
+  wire_run(W);
+  CHECK(!W.hung);
+  CHECK_EQ((int)W.lk.stats.blocked, 1);
+  CHECK_EQ((int)session_end(W.s[0]).reason, (int)SE_DONE);
+  CHECK_EQ((int)session_end(W.s[1]).reason, (int)SE_DONE);
+  CHECK_EQ((int)g_model_filed, 1);
+}
+
+// One copy of endpoint 1's READY is lost, and our player is quick: we accept
+// as soon as we are asked. A ladder that re-sends only CONFIRM from there
+// leaves the peer with peer_ready == 0 for ever - it can never reach its own
+// question - and its re-sent READY reaches us as a stale duplicate.
+TEST(a_breeding_survives_losing_one_ready_after_the_player_said_yes) {
+  const FoundPair p = find_breedable_pair();
+  CHECK(p.ok);
+  if (!p.ok) return;
+  LoopbackFault kill; memset(&kill, 0, sizeof kill);
+  kill.block_type[0] = (uint8_t)PT_BREED_READY;
+  kill.block_left[0] = 1u;
+  Wire& W = wire_arena();
+  wire_begin(W, p.a, p.b, 0x4C03u, &kill);
+  wire_run(W);
+  CHECK(!W.hung);
+  CHECK_EQ((int)W.lk.stats.blocked, 1);
+  CHECK_EQ((int)session_end(W.s[0]).reason, (int)SE_DONE);
+  CHECK_EQ((int)session_end(W.s[1]).reason, (int)SE_DONE);
+  CHECK_EQ((int)g_model_filed, 1);
+}
+
+// THE CENSUS, and what it asserts. Two parties over a lossy link cannot make a
+// breeding atomic either - a DONE can be the frame that dies - so a trial that
+// files on one side only is REPORTED, not forbidden. What is asserted is the
+// rate. Before the resend was rebuilt from obligations: 124 of 200 at 10 %
+// drop and 100 of 200 with dup + reorder on top. After: 200 of 200 on both.
+TEST(a_lossy_link_completes_almost_every_breeding) {
+  const FoundPair p = find_breedable_pair();
+  CHECK(p.ok);
+  if (!p.ok) return;
+  struct Arm { const char* name; uint16_t drop, dup, reorder; uint8_t window; int min_both; };
+  static const Arm ARMS[] = {
+    { "clean",                       0u,   0u,   0u, 0u, 200 },
+    { "10 % drop",                 100u,   0u,   0u, 0u, 195 },
+    { "10 % drop + dup + reorder", 100u, 100u, 100u, 4u, 195 },
+    { "30 % drop, 20 % reorder",   300u,   0u, 200u, 4u, 150 },
+  };
+  const int TRIALS = 200;
+  for (size_t arm = 0; arm < sizeof ARMS / sizeof ARMS[0]; ++arm) {
+    int both = 0, neither = 0, split = 0, hung = 0;
+    for (int i = 0; i < TRIALS; ++i) {
+      LoopbackFault f; memset(&f, 0, sizeof f);
+      f.drop_permille    = ARMS[arm].drop;
+      f.dup_permille     = ARMS[arm].dup;
+      f.reorder_permille = ARMS[arm].reorder;
+      f.reorder_window   = ARMS[arm].window;
+      Wire& W = wire_arena();
+      wire_begin(W, p.a, p.b, (uint32_t)(0xB4EE0000u + (uint32_t)i), &f);
+      wire_run(W);
+      if (W.hung) { hung++; continue; }
+      const int a = (W.bl[0].filed != 0u) ? 1 : 0;
+      const int b = (g_model_filed != 0u) ? 1 : 0;
+      if (a && b) both++; else if (!a && !b) neither++; else split++;
+      // Whatever happened, the Box holds the parent and at most one child.
+      CHECK(box_count() == (uint8_t)(1u + (uint8_t)a));
+    }
+    printf("     %-26s %d trials: %3d filed on both, %3d on neither, "
+           "%d SPLIT, %d hung\n", ARMS[arm].name, TRIALS, both, neither, split, hung);
+    CHECK_EQ(hung, 0);
+    CHECK(both >= ARMS[arm].min_both);
+  }
 }

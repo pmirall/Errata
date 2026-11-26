@@ -59,6 +59,7 @@
 #include "../hardware/kv_nvs.h"      // kv_error(), for the DIAG line
 #include "../hardware/gametime.h"
 #include "../hardware/audio.h"   // the P6-C1 tone engine: cues, never policy
+#include "../game/voice.h"       // every Bug's own song: the policy is there
 #include "ceremony.h"  // the hatch / evolution show (P2-C11c)
 #include "dialog.h"    // the CONFIRM / ALERT / HELP overlays (P2-C11c)
 #include "../game/corruption.h"   // cor_left_s(): the STATUS readout
@@ -522,6 +523,20 @@ static bool act_earns_xp(ActionId a) {
   }
 }
 
+// THE BUG SINGS (game/voice.h). Its own song, in its current mood, through the
+// engine's one tune slot. EVERYTHING that decides anything is in voice.cpp,
+// which tests/test_voice.cpp drives and then plays through the real engine;
+// this file is compiled by no host binary, so it holds the two calls and
+// nothing else, and tools/check.sh's voice gate is what says they are still
+// here. Muted, asleep, already singing: each of those is a quiet refusal one
+// layer down, never a branch here.
+static void sing(const BugInstance* p) {
+  if (p == nullptr) return;
+  VoiceTune v;
+  if (!voice_compose(p->genome, (uint8_t)voice_mood_of(*p), v)) return;
+  (void)audio_play_notes(v.hz, v.ms, v.n);
+}
+
 static bool do_action(ActionId a) {
   // THE COPY HAS TO BE TAKEN FIRST. sim_apply_action(ACT_CLEAN) sets poop_count
   // to 0 on the spot, so a snapshot taken afterwards has nothing left for the
@@ -536,7 +551,10 @@ static bool do_action(ActionId a) {
   ActionResult r;
   const bool ok = sim_apply_action(a, r);
   if (ok) {
-    if (a == ACT_PET) s_mimo_ms = now_ms();
+    // A STROKE IS ANSWERED IN THE BUG'S OWN VOICE. The caress was the one care
+    // action with a film and no sound; it is also the one a player repeats for
+    // no reason but to hear what comes back.
+    if (a == ACT_PET) { s_mimo_ms = now_ms(); sing(ui_active_bug()); }
     // Only a SUCCESSFUL action gets a film. A rejected one (cooldown, full,
     // asleep) keeps its toast and nothing else, which is the honest
     // reading: nothing happened to the pet, so nothing happens on screen.
@@ -1964,6 +1982,7 @@ void ui_box_activate(uint8_t slot) {
   const SimView* p = pet();
   if (p) petfx_reset(body_view(*p, POSE_IDLE));
   ui_toast(STR_BOX_ACTIVATED);
+  sing(next);                        // the one you picked says hello
 }
 
 // FIRST BOOT'S STARTER CHOICE (P10-C4). See ui.h for why there are two locks.
@@ -2273,12 +2292,20 @@ static bool ui_tr_commit(void* ctx)
   return r == TDR_OK;
 }
 
+// NEVER A BARE trade_journal_idle(). This hook is also reached when the commit
+// itself failed part-way (trade_link.cpp run_commit() -> refuse()), and by then
+// the journal may be a COMMIT record over a Box whose outgoing Bug has left.
+// game/trade.h's trade_abort_live() rolls that forward and rolls everything
+// short of it back; clearing it here lost a Bug on one failed put.
 static void ui_tr_abort(void* ctx)
 {
   (void)ctx;
-  PendingTrade t;
-  trade_journal_idle(t);
-  (void)ui_tr_store_journal(nullptr, t);
+  PendingTrade t = gs_state().trade;
+  const TradeResolution r = trade_abort_live(t, trade_wire_codec(),
+                                             ui_trade_store(), gt_now());
+  gs_state().trade = t;
+  if (r == TRS_COMPLETED) ui_toast(STR_TR_RESOLVED);
+  else if (r == TRS_LOST) ui_toast(STR_TR_LOST);
 }
 
 // -----------------------------------------------------------------------------

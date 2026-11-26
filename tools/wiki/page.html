@@ -320,6 +320,27 @@ html[lang="en"] [data-en]{display:revert}
     <span data-en>Each family is three stages of one shape. The colour belongs to this page, not to
     the device: its screen is one bit and cannot tell one type from another.</span>
   </p>
+  <!-- EVERY BUG HAS A VOICE (Errata/src/game/voice.h), and it is said HERE
+       because this is the one place on the page where a reader could think the
+       card below is the whole creature. The card is the SPECIES; the song is
+       the INDIVIDUAL's genome, which no generated table can show. Every clause
+       is something voice.cpp or ui.cpp's sing() decides: the two triggers,
+       body size -> register, metabolism -> tempo, lineage -> the opening, mood
+       -> the ending. Move one and this paragraph is wrong. -->
+  <p class="lede" style="margin-top:14px">
+    <span data-es>Y cada uno canta. En el aparato, cada bicho tiene una melodía corta que sale de su
+    genoma: suena al acariciarlo y al elegirlo en la Caja. Uno grande canta más grave, uno de
+    metabolismo rápido más deprisa, y los hijos suelen empezar la canción como uno de sus padres.
+    Contento acaba en la nota de casa, triste cae, corrupto desafina, y dormido calla. Las fichas de
+    esta página son de la especie; la voz es de cada individuo, y dos de la misma especie no cantan
+    igual.</span>
+    <span data-en>And every one of them sings. On the device each bug has a short tune made from
+    its genome: you hear it when you stroke it and when you pick it in the Box. A big one sings
+    lower, one with a fast metabolism sings quicker, and a bred one usually opens its song like one
+    of its parents. Happy, it ends on the home note; sad, it falls; corrupted, it goes off key;
+    asleep, it is silent. The cards on this page are the species; the voice belongs to each individual,
+    and two of the same species do not sing alike.</span>
+  </p>
 
   <div class="controls">
     <div class="views" role="group">
@@ -411,7 +432,7 @@ html[lang="en"] [data-en]{display:revert}
     <div><b data-es>Controles</b><b data-en>Controls</b><span data-es>Dos botones, A y B</span><span data-en>Two buttons, A and B</span></div>
     <div><b data-es>Cerebro</b><b data-en>Brain</b><span>ESP32-C3</span></div>
     <div><b data-es>Pilas</b><b data-en>Batteries</b><span>2 × AAA</span></div>
-    <div><b data-es>Sonido</b><b data-en>Sound</b><span data-es>Piezo, una voz de onda cuadrada</span><span data-en>Piezo, one square-wave voice</span></div>
+    <div><b data-es>Sonido</b><b data-en>Sound</b><span data-es>Piezo, un solo canal de onda cuadrada</span><span data-en>Piezo, one square-wave channel</span></div>
     <div><b data-es>Especies</b><b data-en>Species</b><span id="nsp"></span></div>
     <div><b data-es>Ataques</b><b data-en>Moves</b><span id="natk"></span></div>
   </div>

@@ -29,6 +29,65 @@ carries the developer console and ships to nobody. A number quoted without its
 variant is not a number — `docs/budget.md` §8 records a phase exit that compared
 one with the other.
 
+## [Unreleased] — six things that lost a Bug or a press, and every Bug's voice, 2026-11-26
+
+A read of the whole tree after two months away, by four auditors with a
+refutation pass each; every fix below was first pinned by a test that fails by
+name with the fix reverted.
+
+### Fixed
+
+- **The link's consent strip said the opposite of the buttons.** It drew OK over
+  A and CANCELAR over B while B accepted, so pressing *Cancelar* agreed to the
+  trade or the breeding. CANCELAR is over A now and A cancels; OK is over B only
+  while there is something to accept, and a B tap before that does nothing (it
+  used to cancel, so its meaning depended on which frame the peer's record
+  landed in). The help line said "pulsad A"; it is B.
+  `test_link_screen.cpp` `the_button_under_cancelar_cancels_a_trade_and_never_accepts_it`.
+- **A wild Bug could be caught again and again.** A catch left the encounter
+  untouched: back from it offered CAPTURAR and LUCHAR, and each throw minted
+  another copy until the Box was full. `CaptureState.caught` latches, and the
+  exits from a catch walk past the encounter card.
+  `test_capture.cpp`, `test_screens.cpp`.
+- **A failed write inside a trade's commit destroyed a Bug.** The abort hook
+  cleared the journal over a COMMIT record whose outgoing Bug had already left.
+  The hook now calls `trade_abort_live()` - the boot resolver, run live - which
+  rolls a COMMIT forward and everything short of it back. A `check.sh` gate
+  forbids `ui_tr_abort()` clearing the journal itself.
+  `test_trade.cpp` `a_live_commit_that_fails_after_our_bug_left_is_finished_by_the_abort_not_erased`.
+- **Breeding died on one lost radio frame.** Its default branch never re-answered
+  a retransmitted SESSION_REQUEST, and its ladder re-sent only the newest frame -
+  the strand the trade measured and fixed in P7-C4. Ported the trade's
+  obligation-based resend. Loopback census at 10 % drop: **124 → 200 of 200**;
+  with dup + reorder on top, **100 → 200**. `test_breed_link.cpp`, four new cases.
+- **A tap made during a `loop()` stall was lost** (and a hold, and a chord): the
+  device ring replays edges only, and `in_apply()` overwrote the raw level before
+  committing the stable one. `test_input.cpp`, four new cases.
+- **The v1 migration erased the v1 save even when writing the v2 one failed.**
+  The keys go only once `commit_all()` succeeds.
+  `test_persistence.cpp` `a_v1_migration_whose_commit_fails_keeps_the_v1_save`.
+
+### Added
+
+- **Every Bug has a voice** (`game/voice.{h,cpp}`). A five-to-eight-note
+  pentatonic song composed from its genome: body size sets the register,
+  metabolism the tempo, temperament the leaps, sociability the length, mutations
+  bend one note, and the lineage writes the opening - so a family starts its
+  songs alike. Happy songs resolve to the tonic; sad ones (sick, or happiness
+  under 30 %) are minor, slower and end falling; a corrupted Bug sings its happy
+  song a semitone sharp on every other note with a crackle in the middle; an
+  asleep one does not sing. It answers every caress on HOME and says hello when
+  picked in the Box. The tone engine gained one tune slot
+  (`audio_play_notes()`, 41 B of .bss); the seven-effect vocabulary is
+  untouched. `tests/test_voice.cpp` (15 cases; the suite is 63 host binaries
+  now) plays the composed song through the real engine.
+
+### Noted, not fixed
+
+- `tools/check.sh` carries a long block twice (the P10-C2 sound gate is at two
+  line numbers). Harmless - the second pass re-checks the first - and left alone
+  here because untangling a 4,000-line gate is its own commit.
+
 ## [Unreleased] — two QRs, and a website with a point of view, 2026-09-11
 
 **P10-C11.** The one QR is two again, and the site it points at was rebuilt.

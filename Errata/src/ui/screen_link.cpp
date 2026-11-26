@@ -795,12 +795,21 @@ static void draw_wait(void) {
   // peer that is coming has answered, and one that is not has already been
   // named CONEXIÓN PERDIDA, long before the auto-return arrives.
   gfx_countdown(ui_idle_ms());
-  // A IS OFFERED ONLY WHERE IT MEANS SOMETHING. Before the review there is
-  // nothing for the player to agree to and a second A would be a second consent
-  // for a session that already has ours.
-  gfx_affordance((link_trade_wants_consent() || link_breed_wants_consent())
-                     ? S(STR_AF_OK) : nullptr,
-                 S(STR_AF_CANCEL));
+  // THE STRIP IS THE INPUT TABLE IN link_input()'s LKM_WAIT, LABEL FOR LABEL.
+  // OK sits over the RIGHT button because the right tap is what accepts - the
+  // same side that selects on every list and on the confirm dialog - and it is
+  // offered only where there is something to agree to. CANCELAR sits over the
+  // LEFT button, always, and the left button never accepts anything.
+  //
+  // IT USED TO BE THE OTHER WAY ROUND: OK on the left, CANCELAR on the right,
+  // while the right tap was the one that accepted. A player who pressed the
+  // button marked CANCELAR to refuse a trade agreed to it - and before the
+  // review the same tap DID cancel, so what it meant depended on whether the
+  // peer's record had landed a frame earlier. Cancel now lives on a button
+  // that cannot mean yes, so there is no frame in which it changes meaning.
+  gfx_affordance(S(STR_AF_CANCEL),
+                 (link_trade_wants_consent() || link_breed_wants_consent())
+                     ? S(STR_AF_OK) : nullptr);
 }
 
 // Spec section 47's wording, on the screen, with both ways on.
@@ -935,9 +944,12 @@ void link_input(Gesture g) {
         ui_request_frame();
         break;
       }
-      // Otherwise the only thing to say here is "stop". A second A on a session
-      // that already has our consent is not a second consent.
-      if (g == GST_TAP_R || g == GST_HOLD_R) {
+      // Otherwise the only thing to say here is "stop", and it is said with
+      // the LEFT tap (the strip's CANCELAR) or the usual hold-B. A right tap
+      // with nothing to accept does nothing: a second A on a session that
+      // already has our consent is not a second consent, and it is not a
+      // cancel either - that tap is one frame away from meaning yes.
+      if (g == GST_TAP_L || g == GST_HOLD_R) {
         release_all();
         s_end_reason = (uint8_t)SE_LOCAL_CANCEL;
         ui_toast(STR_LK_CANCELLED);

@@ -4488,6 +4488,40 @@ TEST(a_catch_tells_the_commit_which_slot_it_filled) {
   capture_leave();
 }
 
+// LEAVING A CATCH LEAVES THE ENCOUNTER TOO. The card under SCR_CAPTURE still
+// offered CAPTURAR and LUCHAR for the creature now in the Box: back from the
+// catch landed on it, and a second throw minted a second copy. Both exits from
+// the result - A to acknowledge, held B - now go back TWICE, and the card
+// itself refuses a creature that is already caught.
+TEST(after_a_catch_the_player_is_walked_past_the_encounter_and_nothing_is_caught_twice) {
+  caught_fixture();
+  const uint8_t before = box_count();
+  capture_input((Gesture)GST_HOLD_L);                 // throw: caught
+  CHECK_EQ(capture_screen_outcome(), (uint8_t)CAP_CAUGHT);
+  CHECK_EQ((int)box_count(), (int)(before + 1u));
+
+  g_backs = 0;
+  capture_input((Gesture)GST_HOLD_L);                 // A on the result
+  CHECK_EQ(g_backs, 2);                               // CAPTURE, then ENCOUNTER
+
+  // The backstop: whatever puts the player back on the card, it is empty.
+  g_backs = 0; g_push = 0xFF;
+  encounter_input((Gesture)GST_HOLD_L);               // CAPTURAR, again
+  CHECK_EQ(g_push, 0xFF);
+  CHECK_EQ(g_backs, 1);
+
+  // And a throw from a re-entered CAPTURE files nothing.
+  capture_enter();
+  capture_input((Gesture)GST_HOLD_L);
+  CHECK(capture_screen_outcome() != (uint8_t)CAP_CAUGHT);
+  CHECK_EQ((int)box_count(), (int)(before + 1u));
+
+  g_backs = 0;
+  capture_input((Gesture)GST_HOLD_R);                 // held B: past the card too
+  CHECK_EQ(g_backs, 2);
+  capture_leave();
+}
+
 // THE CATCH, MID-DISSOLVE: the creature coming apart upward between four
 // brackets that have already closed.
 TEST(snapshot_capture_caught_pull) {

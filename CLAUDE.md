@@ -113,7 +113,7 @@ Ninguna de las tres es opcional y **se ejecutan de una en una** — dos builds a
 la vez corrompen la salida:
 
 ```sh
-make -C tests check      # 62 binarios de host
+make -C tests check      # 63 binarios de host
 tools/check.sh           # EL gate: pureza de capas, fakes declarados, ASAN, SVG
 tools/build_matrix.sh    # 6 variantes de firmware, cero warnings, topes de flash
 ```

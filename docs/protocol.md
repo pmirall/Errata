@@ -884,6 +884,22 @@ the arrival that happened to be last instead of from its own state.**
    kills exactly one `SESSION_REQUEST` so the retransmission is the first the
    responder ever sees.
 
+### 25b. The breeding copied the trade's ladder from before §25, and stranded the same way
+
+`networking/breed_link.cpp` arrived three phases after the trade and took its
+shape from the version **before** the obligation-based resend - one frame per
+rung, whatever the local phase said was newest - and its default branch never
+called `session_reanswer_earlier_phase()`, although `session.cpp` lists
+`SS_BREED` as a state allowed to re-answer. `test_breed_link.cpp` had no lossy
+arm, so neither was visible. Measured on the loopback once it had one: **124 of
+200 breedings completed at 10 % drop, 100 of 200 with dup + reorder on top.**
+After the port: 200 and 200, and 199 at 30 % drop with 20 % reorder. Three
+cases kill exactly one named frame each - the `SESSION_ACCEPT`, one `OFFER`, one
+`READY` after a quick yes - and the census asserts the rate.
+
+The lesson is §25's, one module over: **a second link layer is a copy of the
+first, and it copies whatever the first was on the day.**
+
 ### 26. The operation is negotiated in the handshake, at the last cheap moment
 
 `SESSION_REQUEST.rules` carries the `SessionOp` and `SESSION_ACCEPT.op_echo`

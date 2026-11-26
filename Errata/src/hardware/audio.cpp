@@ -146,6 +146,15 @@ static uint8_t  s_q[AUDIO_QUEUE_LEN];  // SfxId, oldest at s_qhead
 static uint8_t  s_qhead   = 0;
 static uint8_t  s_qcount  = 0;
 
+// THE TUNE SLOT. Queued under a value no SfxId can take, so the queue stays a
+// byte per entry and every existing path (drop, mute, stop, bind) frees it for
+// free. 4 * AUDIO_TUNE_MAX + 1 bytes of .bss.
+#define Q_TUNE ((uint8_t)0xFEu)
+static_assert((uint8_t)SFX_COUNT < Q_TUNE, "the tune marker collides with an SfxId");
+static uint16_t s_tune_hz[AUDIO_TUNE_MAX];
+static uint16_t s_tune_ms[AUDIO_TUNE_MAX];
+static uint8_t  s_tune_n  = 0;         // 0 = the slot is free
+
 static uint8_t  s_cur     = SFX_NONE;  // the effect in flight
 static uint8_t  s_step    = 0;         // which of its steps is sounding
 static uint32_t s_step_ms = 0;         // when that step started
@@ -157,6 +166,15 @@ static bool     s_driven  = false;     // the pin is being driven right now
 static inline void emit_off(void) {
   s_driven = false;
   if (s_sink && s_sink->tone_off) s_sink->tone_off();
+}
+
+// One step of whatever is in flight, from the table or from the tune slot.
+static inline uint8_t cur_count(void) {
+  return (s_cur == Q_TUNE) ? s_tune_n : kCount[s_cur];
+}
+static inline SfxStep cur_step(uint8_t i) {
+  if (s_cur == Q_TUNE) { SfxStep st = { s_tune_hz[i], s_tune_ms[i] }; return st; }
+  return kSteps[kFirst[s_cur] + i];
 }
 
 static inline void emit_step(const SfxStep& st) {
@@ -173,6 +191,7 @@ static inline void emit_step(const SfxStep& st) {
 // audio_stop() and when mute arrives mid-note, so "tone_off on every effect
 // end" is one line and not three.
 static void end_effect(void) {
+  if (s_cur == Q_TUNE) s_tune_n = 0;   // the slot is free again
   s_cur  = SFX_NONE;
   s_step = 0;
   emit_off();
@@ -184,6 +203,7 @@ static void end_effect(void) {
 void audio_begin(void) {
   s_qhead  = 0;
   s_qcount = 0;
+  s_tune_n = 0;
   s_cur    = SFX_NONE;
   s_step   = 0;
   s_step_ms = 0;
@@ -199,6 +219,7 @@ void audio_bind(const AudioSink* sink, bool (*muted)(void)) {
   if (s_cur != SFX_NONE || s_driven) end_effect();
   s_qhead  = 0;
   s_qcount = 0;
+  s_tune_n = 0;
   s_sink   = sink;
   s_muted  = muted;
 }
@@ -226,6 +247,23 @@ void audio_stop(void) {
   s_qhead  = 0;
   s_qcount = 0;
   if (s_cur != SFX_NONE || s_driven) end_effect();
+  s_tune_n = 0;                             // a tune that was only queued, too
+}
+
+bool audio_tune_busy(void) { return s_tune_n != 0u; }
+
+bool audio_play_notes(const uint16_t* hz, const uint16_t* ms, uint8_t n) {
+  if (hz == nullptr || ms == nullptr) return false;
+  if (n == 0u || n > (uint8_t)AUDIO_TUNE_MAX) return false;
+  for (uint8_t i = 0; i < n; ++i) if (hz[i] == 0u || ms[i] == 0u) return false;
+  if (audio_muted()) return false;                       // dropped, not deferred
+  if (s_tune_n != 0u) return false;                      // one voice at a time
+  if (s_qcount >= (uint8_t)AUDIO_QUEUE_LEN) return false;
+  for (uint8_t i = 0; i < n; ++i) { s_tune_hz[i] = hz[i]; s_tune_ms[i] = ms[i]; }
+  s_tune_n = n;
+  s_q[(uint8_t)((s_qhead + s_qcount) % (uint8_t)AUDIO_QUEUE_LEN)] = Q_TUNE;
+  ++s_qcount;
+  return true;
 }
 
 void audio_service(uint32_t now_ms) {
@@ -240,18 +278,18 @@ void audio_service(uint32_t now_ms) {
     --s_qcount;
     s_step   = 0;
     s_step_ms = now_ms;
-    emit_step(kSteps[kFirst[s_cur]]);
+    emit_step(cur_step(0));
     return;
   }
 
-  const SfxStep& cur = kSteps[kFirst[s_cur] + s_step];
+  const SfxStep cur = cur_step(s_step);
   if ((uint32_t)(now_ms - s_step_ms) < (uint32_t)cur.ms) return;
 
   const uint8_t next = (uint8_t)(s_step + 1u);
-  if (next >= kCount[s_cur]) { end_effect(); return; }
+  if (next >= cur_count()) { end_effect(); return; }
   s_step    = next;
   s_step_ms = now_ms;                       // reset to now, see design note 2
-  emit_step(kSteps[kFirst[s_cur] + s_step]);
+  emit_step(cur_step(s_step));
 }
 
 // -----------------------------------------------------------------------------
